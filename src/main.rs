@@ -1,40 +1,25 @@
 mod networking;
+mod player;
 
+use std::thread::sleep;
 use bevy_ecs::prelude::*;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, RwLock};
-use std::thread;
 use std::time::{Duration, Instant};
+use tokio::sync::*;
 use shared::*;
 use physic::iter;
-use networking::*;
+use networking::network::*;
+use crate::networking::{PacketReceiver, Packet, Event};
+use crate::player::{build_snapshot, dispatch, inform_players};
 
-const RENDER_DISTANCE: u8 = 16;
+const RENDER_DISTANCE: u8 = 8;
 
-// fn ray_cast(pos: [f64; 3], forward: [f64; 3], scene: &HashMap<Coord<i32>, Box<[u32; 64 * 64 * 64]>>) -> Option<(ChunkPos, usize)> {
-//     let x_inc = forward[0];
-//     let y_inc = forward[1];
-//     let z_inc = forward[2];
-//
-//     let mut x = pos[0];
-//     let mut y = pos[1];
-//     let mut z = pos[2];
-//
-//     loop {
-//         x += x_inc;
-//         y += y_inc;
-//         z += z_inc;
-//
-//         let (chunk_pos, index) = get_voxel(x.floor() as i32, y.floor() as i32, z.floor() as i32);
-//
-//         let voxel = &scene.get(&chunk_pos)?[index];
-//         if *voxel != 0 {
-//             return Some((chunk_pos, index));
-//         }
-//     }
-// }
+#[derive(Component)]
+struct Sender(pub mpsc::Sender<Packet>);
 
-fn gen_scene(scene: &mut HashMap<Coord<i32>, Box<[u32; 64 * 64 * 64]>>) {
+pub type Waker = broadcast::Sender<Packet>;
+
+fn gen_scene(scene: &mut Scene) {
+    println!("Starting generate scene ...");
     let rd = RENDER_DISTANCE as i16;
     let max: u32 = (rd as u32 + 1) * (rd as u32 + 1);
     for x in -rd..=rd {
@@ -44,6 +29,7 @@ fn gen_scene(scene: &mut HashMap<Coord<i32>, Box<[u32; 64 * 64 * 64]>>) {
             }
         }
     }
+    println!("Scene generated successfully!");
 }
 
 fn main() {
@@ -53,52 +39,57 @@ fn main() {
 
     gen_scene(&mut scene);
 
-    thread::sleep(Duration::from_secs(10));
-
     over_world.insert_resource(scene);
     over_world.insert_resource(DeltaTime::default());
     let mut schedule = Schedule::default();
 
-    let mut last;
+    let (spawn_request_tx, spawn_request_recv) = std::sync::mpsc::channel::<SpawnRequest>();
+    let (spawn_result_sender, spawn_request_result_rx) = std::sync::mpsc::channel::<SpawnResult>();
 
-    let world = Arc::new(RwLock::new(over_world));
+    let ptr: &'static World = unsafe { std::mem::transmute(&over_world) };
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
 
-    let word_s = Arc::clone(&world);
-    let server = Arc::new(Mutex::new(Server::new(9108).unwrap()));
-
-    {
-        let client = server.lock().unwrap().listen().unwrap();
-        println!("New player connected");
-        server.lock().unwrap().integrate(client, &word_s.read().unwrap().get_resource::<Scene>().unwrap());
-    }
-
-    let player = world.write().unwrap().spawn((Position([0.0, 10.0, 0.0]), Velocity([0.0; 3]), ColliderType::CUBOID([0.5, 1.0, 0.5]))).id();
-
-    let net = Arc::clone(&world);
-    thread::spawn(move || loop {
-        let pos = net.read().unwrap().get::<Position>(player).unwrap().0;
-        server.lock().unwrap().send(bytemuck::cast_slice(&[
-            pos[0] as f32,
-            pos[1] as f32,
-            pos[2] as f32
-        ])).unwrap();
-
-        server.lock().unwrap().recv(&mut net.write().unwrap().get_mut::<Velocity>(player).unwrap().0).unwrap();
-        if net.write().unwrap().get_mut::<Velocity>(player).unwrap().0[1] == 0.0 {
-            net.write().unwrap().get_mut::<Velocity>(player).unwrap().0[1] = -9.81
-        }
+        rt.block_on(async {
+            let server = Server::new(("127.0.0.1", 7912), ptr, spawn_request_tx, spawn_request_result_rx).await.unwrap();
+            server.recv_clients().await;
+        });
     });
 
+    let players_canal = std::sync::mpsc::channel::<Packet>();
+    over_world.insert_non_send(PacketReceiver(players_canal.1));
+    let (send_all_tx, _) = broadcast::channel::<Packet>(30);
+    over_world.insert_non_send(send_all_tx.clone());
     // Add our system to the schedule
-    schedule.add_systems(iter);
+    schedule
+        .add_systems(dispatch)
+        .add_systems(iter)
+        .add_systems(build_snapshot.pipe(inform_players));
 
+    sleep(Duration::from_secs(5));
+
+    let mut last;
     loop {
         last = Instant::now();
+        match spawn_request_recv.try_recv() {
+            Ok(request) => {
+                match request {
+                    SpawnRequest::SPAWN => {
+                        let player_canal = mpsc::channel::<Packet>(200);
+                        let id = over_world.spawn((Position([0.0, 20.0, 0.0]), Velocity([0.0, -9.81, 0.0]), ColliderType::CUBOID([0.495, 0.9, 0.495]), Sender(player_canal.0))).id();
+                        println!("Player {} spawned.", id);
+                        spawn_result_sender.send(SpawnResult::SUCCESS(id.to_bits(), players_canal.0.clone(), (player_canal.1, send_all_tx.subscribe()))).expect("Failed to send spawn result");
+                    }
+                    SpawnRequest::DESPAWN(entity) => {
+                        let _ = over_world.despawn(entity);
+                        println!("Player {} despawned.", entity);
+                    }
+                }
+            }
+            Err(_) => {}
+        }
+        schedule.run(&mut over_world);
 
-        println!("delta time = {}", *world.write().unwrap().get_resource_mut::<DeltaTime>().unwrap());
-        schedule.run(world.write().as_mut().unwrap());
-        println!("{:?}", world.read().unwrap().get::<Position>(player).unwrap().0);
-
-        ***world.write().unwrap().get_resource_mut::<DeltaTime>().unwrap() = Instant::now().duration_since(last).as_secs_f64();
+        ***over_world.get_resource_mut::<DeltaTime>().unwrap() = Instant::now().duration_since(last).as_secs_f64();
     }
 }

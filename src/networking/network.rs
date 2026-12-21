@@ -49,7 +49,7 @@ impl Server {
 
                     let (reader, writer) = stream.into_split();
 
-                    tokio::task::spawn(Self::send_to_clients((writer, arx, rx)));
+                    tokio::task::spawn(Self::send_to_clients((writer, arx, rx), id, self.spawn_request_tx.clone()));
                     tokio::task::spawn(Self::recv_client_events((id, reader, tx)));
                 },
                 SpawnResult::FAILED => {
@@ -91,30 +91,33 @@ impl Server {
         }
     }
 
-    async fn send_to_clients((mut client, mut arx, mut rx): (OwnedWriteHalf, broadcast::Receiver<Packet>, Receiver<Packet>)) {
+    async fn send_to_clients((mut client, mut arx, mut rx): (OwnedWriteHalf, broadcast::Receiver<Packet>, Receiver<Packet>), entity_id: u64, despawn_tx: std::sync::mpsc::Sender<SpawnRequest>) {
         loop {
             let packet = tokio::select! {
-            // pour tous les clients
-            res = arx.recv() => match res {
-                Ok(p) => p,
-                Err(broadcast::error::RecvError::Lagged(n)) => {
-                    eprintln!("Client en retard, {n} paquets perdus");
-                    continue;
+                // pour tous les clients
+                res = arx.recv() => match res {
+                    Ok(p) => p,
+                    Err(broadcast::error::RecvError::Lagged(n)) => {
+                        eprintln!("Client en retard, {n} paquets perdus");
+                        continue;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                },
+                // pour ce client uniquement
+                res = rx.recv() => match res {
+                    Some(p) => p,
+                    None => break,
                 }
-                Err(broadcast::error::RecvError::Closed) => break,
-            },
-            // pour ce client uniquement
-            res = rx.recv() => match res {
-                Some(p) => p,
-                None => break, // le Sender du joueur est détruit (despawn)
-            },
-        };
+            };
 
             // un seul buffer = un seul write, le tag et le payload ne sont jamais séparés
             let mut buf = Vec::with_capacity(1 + packet.data.len());
             buf.push(packet.cmd as u8);
             buf.extend_from_slice(&packet.data);
-            if client.write_all(&buf).await.is_err() { break; }
+            if client.write_all(&buf).await.is_err() {
+                despawn_tx.send(SpawnRequest::DESPAWN(Entity::from_bits(entity_id))).unwrap();
+                break;
+            }
         }
     }
 

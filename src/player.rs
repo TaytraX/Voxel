@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use bevy_ecs::change_detection::{NonSend, ResMut};
 use bevy_ecs::prelude::{Changed, Entity, In, Query};
-use shared::{get_voxel, Coord, Position, Velocity, Scene};
+use shared::{get_voxel, Coord, Position, Velocity, Scene, get_block_axis, get_voxel_index};
 use crate::networking::{Event, Packet, PacketReceiver};
 use crate::Waker;
 
@@ -27,7 +27,7 @@ fn ray_cast(pos: [f64; 3], forward: [f64; 3], scene: &mut HashMap<Coord<i32>, Bo
         }
 
         i += 1;
-        if i >= 50000 { break; }
+        if i >= 5 { break; }
     }
     None
 }
@@ -37,8 +37,8 @@ pub fn dispatch(mut query: Query<(&Position, &mut Velocity)>, mut scene: ResMut<
         match packet.cmd {
             Event::BlockBreak => {
                 let forward = [
-                    f32::from_ne_bytes(packet.data[0..4].try_into().expect("ray cast failed")) as f64,
-                    f32::from_ne_bytes(packet.data[4..8].try_into().expect("ray cast failed")) as f64,
+                    f32::from_ne_bytes(packet.data[0.. 4].try_into().expect("ray cast failed")) as f64,
+                    f32::from_ne_bytes(packet.data[4.. 8].try_into().expect("ray cast failed")) as f64,
                     f32::from_ne_bytes(packet.data[8..12].try_into().expect("ray cast failed")) as f64,
                 ];
 
@@ -60,15 +60,21 @@ pub fn dispatch(mut query: Query<(&Position, &mut Velocity)>, mut scene: ResMut<
             }
             Event::BlockAdd => {
                 let forward = [
-                    f32::from_ne_bytes(packet.data[0..4].try_into().expect("ray cast failed")) as f64,
-                    f32::from_ne_bytes(packet.data[4..8].try_into().expect("ray cast failed")) as f64,
+                    f32::from_ne_bytes(packet.data[0.. 4].try_into().expect("ray cast failed")) as f64,
+                    f32::from_ne_bytes(packet.data[4.. 8].try_into().expect("ray cast failed")) as f64,
                     f32::from_ne_bytes(packet.data[8..12].try_into().expect("ray cast failed")) as f64,
                 ];
 
                 let position = query.get(packet.player).unwrap().0;
 
                 if let Some((chunk_pos, block_index)) = ray_cast(position.0, forward, &mut scene) {
-                    scene.get_mut(&chunk_pos).unwrap()[block_index] = 1;
+                    let pos = get_block_axis(block_index);
+                    let (mut x, mut y,  mut z) = (pos.x as f64, pos.y as f64, pos.z as f64);
+                    x -= forward[0];
+                    y -= forward[1];
+                    z -= forward[2];
+
+                    scene.get_mut(&chunk_pos).unwrap()[get_voxel_index(x.floor() as u8, y.floor() as u8, z.floor() as u8)] = 1;
                     let mut data = Vec::new();
                     data.extend_from_slice(bytemuck::cast_slice(&chunk_pos.into()));
                     data.extend_from_slice(bytemuck::cast_slice(&[block_index]));

@@ -6,9 +6,10 @@ use bevy_ecs::prelude::*;
 use std::time::{Duration, Instant};
 use tokio::sync::*;
 use shared::*;
+use npc::*;
 use physic::iter;
 use networking::network::*;
-use crate::networking::{PacketReceiver, Packet, Event};
+use crate::networking::{PacketReceiver, Packet};
 use crate::player::{build_snapshot, dispatch, inform_players};
 
 const RENDER_DISTANCE: u8 = 8;
@@ -41,6 +42,7 @@ fn main() {
 
     over_world.insert_resource(scene);
     over_world.insert_resource(DeltaTime::default());
+    create_asset_context(&mut over_world);
     let mut schedule = Schedule::default();
 
     let (spawn_request_tx, spawn_request_recv) = std::sync::mpsc::channel::<SpawnRequest>();
@@ -51,7 +53,7 @@ fn main() {
         let rt = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
 
         rt.block_on(async {
-            let server = Server::new(("127.0.0.1", 7912), ptr, spawn_request_tx, spawn_request_result_rx).await.unwrap();
+            let server = Server::new(("127.0.0.1", 8000), ptr, spawn_request_tx, spawn_request_result_rx).await.expect("Failed to open the server");
             server.recv_clients().await;
         });
     });
@@ -60,8 +62,10 @@ fn main() {
     over_world.insert_non_send(PacketReceiver(players_canal.1));
     let (send_all_tx, _) = broadcast::channel::<Packet>(30);
     over_world.insert_non_send(send_all_tx.clone());
+
     // Add our system to the schedule
     schedule
+        .add_systems(script_test)
         .add_systems(dispatch)
         .add_systems(iter)
         .add_systems(build_snapshot.pipe(inform_players));

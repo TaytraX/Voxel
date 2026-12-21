@@ -5,7 +5,7 @@
 //! lissage (fade), interpolation, et gradients pseudo-aléatoires.
 
 /// Petit générateur pseudo-aléatoire (xorshift64) utilisé uniquement
-/// pour mélanger la table de permutation à partir d'une graine (seed).
+/// pour mélanger la table de permutation à partir script_test'une graine (seed).
 struct Rng(u64);
 
 impl Rng {
@@ -35,7 +35,7 @@ impl Rng {
 /// la même graine reproduira toujours exactement le même bruit.
 pub struct PerlinNoise {
     /// Table de permutation dupliquée (512 = 2 x 256) pour éviter
-    /// d'avoir à faire un modulo lors des accès aux coins de la grille.
+    /// script_test'avoir à faire un modulo lors des accès aux coins de la grille.
     perm: [u8; 512],
 }
 

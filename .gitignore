@@ -1,0 +1,21 @@
+# Editeurs
+**/.idea/
+.vs/
+*.user
+*.suo
+
+# Client (C++)
+client/**/[Dd]ebug/
+client/**/[Rr]elease/
+client/**/x64/
+client/build/
+client/out/
+client/cmake-build-*/
+*.obj
+*.pdb
+*.ilk
+*.pch
+*.log
+
+# Serveur (Rust)
+server/**/target/

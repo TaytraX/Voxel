@@ -64,12 +64,9 @@ fn main() {
 
     // Add our system to the schedule
     app
-        .add_plugins((DefaultPlugins, BMSPlugin))
         .insert_non_send(PacketReceiver(players_canal.1))
         .insert_non_send(send_all_tx.clone())
-        .add_systems(Startup, load_script)
         .add_systems(Startup, gen_scene)
-        .add_systems(Update, run_on_update)
         .add_systems(Update, dispatch)
         .add_systems(Update, iter)
         .add_systems(Update, build_snapshot.pipe(inform_players));
@@ -82,7 +79,7 @@ fn main() {
                 match request {
                     SpawnRequest::SPAWN => {
                         let player_canal = mpsc::channel::<Packet>(200);
-                        let id = app.world_mut().spawn((Position([0.0, 0.0, 0.0]), Velocity([0.0, -9.81, 0.0]), ColliderType::CUBOID([0.495, 0.9, 0.495]), Sender(player_canal.0))).id();
+                        let id = app.world_mut().spawn((Position([0.0, 10.0, 0.0]), Velocity([0.0, -9.81, 0.0]), ColliderType::CUBOID([0.495, 0.9, 0.495]), Sender(player_canal.0))).id();
                         println!("Player {} spawned.", id);
                         spawn_result_sender.send((id.to_bits(), players_canal.0.clone(), (player_canal.1, send_all_tx.subscribe()))).expect("Failed to send spawn result");
                     }

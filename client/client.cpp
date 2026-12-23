@@ -253,7 +253,7 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
    rid[1].hwndTarget = hWnd;
 
    RegisterRawInputDevices(rid, 2, sizeof(rid[0]));
-   connectToServer("10.4.51.175", 8000);
+   connectToServer("127.0.0.1", 8000);
    context.init(hWnd, hInstance);
 
    if (!hWnd)

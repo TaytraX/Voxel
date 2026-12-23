@@ -2875,7 +2875,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sever_rs"
+name = "server"
 version = "0.1.0"
 dependencies = [
  "bevy",

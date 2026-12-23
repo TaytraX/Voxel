@@ -1,19 +1,14 @@
 use std::io;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, mpsc::*};
-use bevy_ecs::entity::Entity;
-use bevy_ecs::world::unsafe_world_cell::UnsafeWorldCell;
-use bevy_ecs::world::World;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::world::unsafe_world_cell::UnsafeWorldCell;
+use bevy::ecs::world::World;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use shared::{Coord, Position, Scene};
 use crate::networking::{Event, Packet};
 use crate::RENDER_DISTANCE;
-
-pub enum SpawnResult {
-    SUCCESS(u64, std::sync::mpsc::Sender<Packet>, (Receiver<Packet>, broadcast::Receiver<Packet>)),
-    FAILED
-}
 
 pub enum SpawnRequest {
     SPAWN, DESPAWN(Entity)
@@ -22,12 +17,12 @@ pub enum SpawnRequest {
 pub struct Server {
     listener: TcpListener,
     spawn_request_tx: std::sync::mpsc::Sender<SpawnRequest>,
-    spawn_request_result_rx: std::sync::mpsc::Receiver<SpawnResult>,
+    spawn_request_result_rx: std::sync::mpsc::Receiver<(u64, std::sync::mpsc::Sender<Packet>, (Receiver<Packet>, broadcast::Receiver<Packet>))>,
     world: UnsafeWorldCell<'static>
 }
 
 impl Server {
-    pub async fn new(adr: (&str, u16), world: *const World, spawn_request_tx: std::sync::mpsc::Sender<SpawnRequest>, spawn_request_result_rx: std::sync::mpsc::Receiver<SpawnResult>) -> io::Result<&'static mut Self> {
+    pub async fn new(adr: (&str, u16), world: *const World, spawn_request_tx: std::sync::mpsc::Sender<SpawnRequest>, spawn_request_result_rx: std::sync::mpsc::Receiver<(u64, std::sync::mpsc::Sender<Packet>, (Receiver<Packet>, broadcast::Receiver<Packet>))>) -> io::Result<&'static mut Self> {
         let listener = TcpListener::bind(String::from(adr.0.to_string() + ":" + adr.1.to_string().as_str())).await?;
         Ok(Box::leak(Box::new(Self {
             listener,
@@ -43,8 +38,8 @@ impl Server {
             self.spawn_request_tx.send(SpawnRequest::SPAWN).unwrap();
             println!("Spawn request sended");
 
-            match self.spawn_request_result_rx.recv().unwrap() {
-                SpawnResult::SUCCESS(id, tx, (rx, arx)) => {
+            match self.spawn_request_result_rx.recv() {
+                Ok((id, tx, (rx, arx))) => {
                     self.integrate(&mut stream).await.expect("Failed to integrate the new player!");
 
                     let (reader, writer) = stream.into_split();
@@ -52,7 +47,7 @@ impl Server {
                     tokio::task::spawn(Self::send_to_clients((writer, arx, rx), id, self.spawn_request_tx.clone()));
                     tokio::task::spawn(Self::recv_client_events((id, reader, tx)));
                 },
-                SpawnResult::FAILED => {
+                Err(_) => {
                     stream.shutdown().await.expect("Failed to shut down the client");
                     continue;
                 },
@@ -156,7 +151,7 @@ impl Server {
         let end = u64::MAX;
 
         client.write_all(bytemuck::cast_slice(&[end])).await?;
-        
+
         Ok(())
     }
 }

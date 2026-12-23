@@ -1,18 +1,15 @@
 mod networking;
 mod player;
-mod npc;
 
-use std::time::Instant;
-use bevy::prelude::*;
-use bevy_mod_scripting::BMSPlugin;
-use bevy_mod_scripting::prelude::{event_handler, LuaScriptingPlugin};
+use std::thread::sleep;
+use bevy_ecs::prelude::*;
+use std::time::{Duration, Instant};
 use tokio::sync::*;
-use tokio::sync::mpsc::Receiver;
 use shared::*;
+use npc::*;
 use physic::iter;
 use networking::network::*;
 use crate::networking::{PacketReceiver, Packet};
-use crate::npc::{load_script, run_on_update};
 use crate::player::{build_snapshot, dispatch, inform_players};
 
 const RENDER_DISTANCE: u8 = 8;
@@ -22,7 +19,7 @@ struct Sender(pub mpsc::Sender<Packet>);
 
 pub type Waker = broadcast::Sender<Packet>;
 
-fn gen_scene(mut scene: ResMut<Scene>) {
+fn gen_scene(scene: &mut Scene) {
     println!("Starting generate scene ...");
     let rd = RENDER_DISTANCE as i16;
     let max: u32 = (rd as u32 + 1) * (rd as u32 + 1);
@@ -37,18 +34,21 @@ fn gen_scene(mut scene: ResMut<Scene>) {
 }
 
 fn main() {
-    let mut app = App::new();
+    let mut scene = Scene::default();
 
-    app.insert_resource(Scene::default());
-    app.insert_resource(DeltaTime::default());
+    let mut over_world = World::new();
+
+    gen_scene(&mut scene);
+
+    over_world.insert_resource(scene);
+    over_world.insert_resource(DeltaTime::default());
+    create_asset_context(&mut over_world);
+    let mut schedule = Schedule::default();
 
     let (spawn_request_tx, spawn_request_recv) = std::sync::mpsc::channel::<SpawnRequest>();
-    let (spawn_result_sender, spawn_request_result_rx) = std::sync::mpsc::channel::<(u64, std::sync::mpsc::Sender<Packet>, (Receiver<Packet>, broadcast::Receiver<Packet>))>();
+    let (spawn_result_sender, spawn_request_result_rx) = std::sync::mpsc::channel::<SpawnResult>();
 
-    let players_canal = std::sync::mpsc::channel::<Packet>();
-    let (send_all_tx, _) = broadcast::channel::<Packet>(30);
-
-    let ptr: &'static World = unsafe { std::mem::transmute(app.world()) };
+    let ptr: &'static World = unsafe { std::mem::transmute(&over_world) };
     std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
 
@@ -58,21 +58,19 @@ fn main() {
         });
     });
 
-    let id = app.world_mut().spawn((Position([0.0, 0.0, 0.0]), Velocity([0.0, -9.81, 0.0]), ColliderType::CUBOID([0.495, 0.9, 0.495])));
-
-    println!("Entity's is {}", id.id().to_bits() as i64);
+    let players_canal = std::sync::mpsc::channel::<Packet>();
+    over_world.insert_non_send(PacketReceiver(players_canal.1));
+    let (send_all_tx, _) = broadcast::channel::<Packet>(30);
+    over_world.insert_non_send(send_all_tx.clone());
 
     // Add our system to the schedule
-    app
-        .add_plugins((DefaultPlugins, BMSPlugin))
-        .insert_non_send(PacketReceiver(players_canal.1))
-        .insert_non_send(send_all_tx.clone())
-        .add_systems(Startup, load_script)
-        .add_systems(Startup, gen_scene)
-        .add_systems(Update, run_on_update)
-        .add_systems(Update, dispatch)
-        .add_systems(Update, iter)
-        .add_systems(Update, build_snapshot.pipe(inform_players));
+    schedule
+        .add_systems(script_test)
+        .add_systems(dispatch)
+        .add_systems(iter)
+        .add_systems(build_snapshot.pipe(inform_players));
+
+    sleep(Duration::from_secs(5));
 
     let mut last;
     loop {
@@ -82,20 +80,20 @@ fn main() {
                 match request {
                     SpawnRequest::SPAWN => {
                         let player_canal = mpsc::channel::<Packet>(200);
-                        let id = app.world_mut().spawn((Position([0.0, 0.0, 0.0]), Velocity([0.0, -9.81, 0.0]), ColliderType::CUBOID([0.495, 0.9, 0.495]), Sender(player_canal.0))).id();
+                        let id = over_world.spawn((Position([0.0, 20.0, 0.0]), Velocity([0.0, -9.81, 0.0]), ColliderType::CUBOID([0.495, 0.9, 0.495]), Sender(player_canal.0))).id();
                         println!("Player {} spawned.", id);
-                        spawn_result_sender.send((id.to_bits(), players_canal.0.clone(), (player_canal.1, send_all_tx.subscribe()))).expect("Failed to send spawn result");
+                        spawn_result_sender.send(SpawnResult::SUCCESS(id.to_bits(), players_canal.0.clone(), (player_canal.1, send_all_tx.subscribe()))).expect("Failed to send spawn result");
                     }
                     SpawnRequest::DESPAWN(entity) => {
-                        let _ = app.world_mut().despawn(entity);
+                        let _ = over_world.despawn(entity);
                         println!("Player {} despawned.", entity);
                     }
                 }
             }
             Err(_) => {}
         }
-        app.update();
+        schedule.run(&mut over_world);
 
-        **app.world_mut().get_resource_mut::<DeltaTime>().unwrap() = Instant::now().duration_since(last).as_secs_f64();
+        ***over_world.get_resource_mut::<DeltaTime>().unwrap() = Instant::now().duration_since(last).as_secs_f64();
     }
 }

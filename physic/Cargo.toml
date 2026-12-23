@@ -1,9 +1,0 @@
-[package]
-name = "physic"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-nalgebra = "*"
-bevy = { workspace = true }
-shared = { workspace = true }

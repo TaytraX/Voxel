@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use bevy::ecs::change_detection::{NonSend, ResMut};
-use bevy::ecs::prelude::{Changed, Entity, In, Query};
+use bevy_ecs::change_detection::{NonSend, ResMut};
+use bevy_ecs::prelude::{Changed, Entity, In, Query};
 use shared::{get_voxel, Coord, Position, Velocity, Scene, get_block_axis, get_voxel_index};
 use crate::networking::{Event, Packet, PacketReceiver};
 use crate::Waker;

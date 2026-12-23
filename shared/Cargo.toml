@@ -1,8 +1,0 @@
-[package]
-name = "shared"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-bevy = { workspace = true }
-derive_more = "2.1.1"

@@ -1,7 +1,7 @@
 pub mod network;
 
 use std::sync::mpsc::Receiver;
-use bevy::ecs::entity::Entity;
+use bevy_ecs::entity::Entity;
 
 #[repr(u8)]
 #[derive(Hash, Eq, PartialEq, Copy, Clone, Debug)]

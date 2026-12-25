@@ -7,18 +7,80 @@ pub const CHUNK_AXIS1_SIZE: u8 = 64;
 pub const CHUNK_AXIS2_SIZE: u16 =  CHUNK_AXIS1_SIZE as u16 * CHUNK_AXIS1_SIZE as u16;
 pub const CHUNK_AXIS3_SIZE: u32 = CHUNK_AXIS1_SIZE as u32 * CHUNK_AXIS1_SIZE as u32 * CHUNK_AXIS1_SIZE as u32;
 
-#[derive(Debug, Default, Component, Reflect)]
+#[derive(Debug, Component, Reflect)]
 #[reflect(Component)]
 pub struct Position(pub [f64; 3]);
 
-#[derive(Debug,  Default, Component)]
+impl Default for Position {
+    fn default() -> Self {
+        Self([0.0, 10.0, 0.0])
+    }
+}
+
+#[derive(Debug, Component, Reflect)]
+#[reflect(Component)]
 pub struct Velocity(pub [f64; 3]);
 
+impl Default for Velocity {
+    fn default() -> Self {
+        Self([0.0, -9.81, 0.0])
+    }
+}
+
 #[derive(Debug,  Default, Component)]
-pub struct Quaternion(pub [f64; 4]); // [x, y, z, w]
+pub struct Quaternion(pub [f64; 4]);
 
 #[derive(Debug,  Default, Component)]
 pub struct Centrifuge(pub Quaternion);
+
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+pub struct Identite { pub nom: String, pub espece: String }
+
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+pub struct Traits { pub libido: f32, pub curiosite: f32, pub agressivite: f32, pub tolerance_faim: f32 }
+
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+pub struct Besoins { pub energie: f32, pub faim: f32 }
+
+/// regime : types de nourriture comestibles ; connaissances : espèces déjà connues
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+pub struct Savoir { pub regime: Vec<String>, pub connaissances: Vec<String> }
+
+/// État interne mis à jour par le script
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+pub struct Cerveau {
+    pub etat: String,
+    cible: String,
+    chrono_menace: i32,
+    obs_espece: String,
+    obs_temps: i32,
+    pause_nom: String,
+    pause_temps: i32,
+    dernier_succes: bool,
+}
+
+// ---------- ce que le NPC peut percevoir : nourriture ou animal ----------
+
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+pub struct Percu {
+    pub categorie: String, // "nourriture" ou "animal"
+    pub genre: String,     // type de nourriture
+    pub espece: String,
+    pub nom: String,
+    pub sexe: String,
+    pub adulte: bool,
+    pub x: f32,
+    pub z: f32,
+    pub valeur: f32,       // énergie apportée (nourriture)
+    pub receptivite: f32,  // chance d'accepter un partenaire (0..1)
+    pub force: f32,
+}
 
 #[derive(Debug, Clone, PartialEq, Component)]
 pub enum ColliderType {
@@ -34,7 +96,7 @@ impl Default for ColliderType {
 }
 
 #[derive(Resource, Default, Deref, DerefMut, Display)]
-pub struct DeltaTime(f64);
+pub struct DeltaTime(pub f64);
 
 pub type ChunkPos = Coord<i32>;
 pub type BlockLocalPos = Coord<u8>;

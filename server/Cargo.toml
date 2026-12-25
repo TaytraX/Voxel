@@ -17,5 +17,5 @@ resolver = "3"
 members = ["shared", "generator", "physic"]
 
 [workspace.dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["file_watcher", "bevy_asset", "bevy_log"] }
+bevy = { version = "0.20.1", default-features = false, features = ["file_watcher", "bevy_asset", "bevy_log", "async_executor"] }
 shared = { path = "shared" }

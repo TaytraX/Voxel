@@ -90,8 +90,8 @@ pub fn dispatch(mut query: Query<(&Position, &mut Velocity)>, mut scene: ResMut<
 
                 vel.0 = [
                     vel.0[0] + f32::from_ne_bytes(packet.data[0..4].try_into().expect("ray cast failed")) as f64,
-                    vel.0[0] + f32::from_ne_bytes(packet.data[4..8].try_into().expect("ray cast failed")) as f64,
-                    vel.0[0] + f32::from_ne_bytes(packet.data[8..12].try_into().expect("ray cast failed")) as f64,
+                    vel.0[1] + f32::from_ne_bytes(packet.data[4..8].try_into().expect("ray cast failed")) as f64,
+                    vel.0[2] + f32::from_ne_bytes(packet.data[8..12].try_into().expect("ray cast failed")) as f64,
                 ];
             }
             _ => {}

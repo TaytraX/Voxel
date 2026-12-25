@@ -1,8 +1,8 @@
 use bevy::asset::Handle;
-use bevy::prelude::{default, AssetServer, Commands, Reflect, Res};
+use bevy::prelude::{default, AssetServer, Commands, Reflect, Res, Time};
 use bevy_mod_scripting::bindings::ScriptValue;
 use bevy_mod_scripting::prelude::{callback_labels, LuaScriptingPlugin, ScriptAsset, ScriptAttachment, RunScriptCallback, AttachScript};
-use shared::{Besoins, Cerveau, DeltaTime, Identite, Percu, Position, Savoir, Traits, Velocity};
+use shared::*;
 
 #[derive(bevy::prelude::Resource)]
 pub struct NPCScript(Handle<ScriptAsset>);
@@ -21,7 +21,8 @@ pub fn spawn_npc(asset_server: Res<AssetServer>, mut commands: Commands) {
         Besoins { energie: 100.0, faim: 0.0 },
         Savoir { regime: vec!["viande".into()], connaissances: vec![] },
         Cerveau::default(),
-        Velocity::default()
+        Velocity::default(),
+        ColliderType::CUBOID([0.495, 0.9, 0.495])
     ));
 
     commands.spawn(Percu {
@@ -46,12 +47,12 @@ callback_labels!(OnUpdate => "on_update");
 #[derive(Reflect)]
 pub struct MyReflectType;
 
-pub fn run_on_update(mut commands: Commands, script: Res<NPCScript>, dt: Res<DeltaTime>) {
+pub fn run_on_update(mut commands: Commands, script: Res<NPCScript>, dt: Res<Time>) {
     commands.queue(
         RunScriptCallback::<LuaScriptingPlugin>::new(
             ScriptAttachment::StaticScript(script.0.clone()),
             OnUpdate.into(),
-            vec![ScriptValue::Float(dt.0.clone())],
+            vec![ScriptValue::Float(dt.delta_secs_f64())],
             false,
         ).with_send_errors(true),
     );

@@ -13,7 +13,7 @@ pub struct Position(pub [f64; 3]);
 
 impl Default for Position {
     fn default() -> Self {
-        Self([0.0, 10.0, 0.0])
+        Self([0.0, 40.0, 0.0])
     }
 }
 
@@ -94,9 +94,6 @@ impl Default for ColliderType {
         ColliderType::CAPSULE([0.49, 0.99, 0.49])
     }
 }
-
-#[derive(Resource, Default, Deref, DerefMut, Display)]
-pub struct DeltaTime(pub f64);
 
 pub type ChunkPos = Coord<i32>;
 pub type BlockLocalPos = Coord<u8>;

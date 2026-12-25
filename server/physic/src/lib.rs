@@ -1,17 +1,21 @@
 mod collision;
 
 use bevy::ecs::prelude::{Res, Query};
+use bevy::prelude::Time;
 use nalgebra::VectorViewMut3;
 use collision::collider::Collider;
 use shared::*;
 
 const F64_MIN: f64 = 0.0000001;
 
-pub fn iter(query: Query<(&mut Position, &mut Velocity, &ColliderType)>, scene: Res<Scene>, dt: Res<DeltaTime>) {
+pub fn iter(query: Query<(&mut Position, &mut Velocity, &ColliderType)>, scene: Res<Scene>, elta_time: Res<Time>) {
     let mut entity_collider;
     let mut velocity: VectorViewMut3<f64>;
     let mut pos: VectorViewMut3<f64>;
     let scene = &scene;
+
+    let dt = elta_time.delta().as_secs_f64();
+    println!("Delta time = {dt}");
 
     for (mut position, mut velociti, collider_type) in query {
         entity_collider = Collider::from(collider_type);
@@ -20,7 +24,7 @@ pub fn iter(query: Query<(&mut Position, &mut Velocity, &ColliderType)>, scene: 
         pos = VectorViewMut3::from_slice(&mut position.0);
 
         let size = entity_collider.as_cuboid().unwrap();
-        pos.y += velocity.y * **dt;
+        pos.y += velocity.y * dt;
         if velocity.y > -9.81 {
             velocity.y += -9.81
         }
@@ -49,7 +53,7 @@ pub fn iter(query: Query<(&mut Position, &mut Velocity, &ColliderType)>, scene: 
             }
         }
 
-        pos.x += velocity.x * **dt;
+        pos.x += velocity.x * dt;
         velocity.x = 0.0;
 
         let max_x = (pos.x + size.x).floor() as i32;
@@ -71,7 +75,7 @@ pub fn iter(query: Query<(&mut Position, &mut Velocity, &ColliderType)>, scene: 
             }
         }
 
-        pos.z += velocity.z * **dt;
+        pos.z += velocity.z * dt;
         velocity.z = 0.0;
 
         let max_x = (pos.x + size.x).floor() as i32;

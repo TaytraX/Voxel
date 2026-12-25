@@ -10,12 +10,14 @@ client/**/[Rr]elease/
 client/**/x64/
 client/build/
 client/out/
-client/cmake-build-*/
 *.obj
 *.pdb
 *.ilk
 *.pch
 *.log
+
+client/shaders/.vscode/
+client/shaders/build/
 
 # Serveur (Rust)
 server/**/target/
